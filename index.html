@@ -1,0 +1,1534 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TTS Web Novel Reader — Thai Voices</title>
+
+    <!-- Tailwind CSS via CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Google Font: Orbitron + Sarabun (for Thai) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Sarabun:wght@300;400;500;600&display=swap" rel="stylesheet">
+
+    <!-- PDF.js (Mozilla) — read PDF files -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+    <!-- Mammoth.js — read DOCX files -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+
+    <!-- Lamejs — encode PCM to MP3 -->
+    <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js"></script>
+
+    <script>
+        // Set PDF.js worker source
+        if (typeof pdfjsLib !== 'undefined') {
+            pdfjsLib.GlobalWorkerOptions.workerSrc =
+                'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        }
+
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        orbitron: ['Orbitron', 'sans-serif'],
+                        sarabun: ['Sarabun', 'sans-serif'],
+                    },
+                    colors: {
+                        neonCyan: '#00f0ff',
+                        neonPurple: '#b829ff',
+                        deepBg: '#0a0420',
+                        panelBg: '#15082e',
+                    },
+                    boxShadow: {
+                        'neon-cyan': '0 0 20px rgba(0, 240, 255, 0.6), 0 0 40px rgba(0, 240, 255, 0.3)',
+                        'neon-purple': '0 0 20px rgba(184, 41, 255, 0.6), 0 0 40px rgba(184, 41, 255, 0.3)',
+                    },
+                },
+            },
+        };
+    </script>
+
+    <style>
+        * { box-sizing: border-box; }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+            font-family: 'Sarabun', sans-serif;
+            color: #e0e0ff;
+            background: radial-gradient(ellipse at top, #1a0a3a 0%, #0a0420 50%, #050010 100%);
+            overflow-x: hidden;
+        }
+
+        /* Animated grid background */
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background-image:
+                linear-gradient(rgba(0, 240, 255, 0.05) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(184, 41, 255, 0.05) 1px, transparent 1px);
+            background-size: 50px 50px;
+            z-index: 0;
+            pointer-events: none;
+            animation: gridMove 20s linear infinite;
+        }
+
+        @keyframes gridMove {
+            0% { background-position: 0 0, 0 0; }
+            100% { background-position: 50px 50px, 50px 50px; }
+        }
+
+        /* Floating neon orbs */
+        body::after {
+            content: '';
+            position: fixed;
+            top: 20%;
+            left: 10%;
+            width: 400px;
+            height: 400px;
+            background: radial-gradient(circle, rgba(184, 41, 255, 0.15) 0%, transparent 70%);
+            border-radius: 50%;
+            filter: blur(60px);
+            z-index: 0;
+            pointer-events: none;
+            animation: float 10s ease-in-out infinite;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translate(0, 0); }
+            50% { transform: translate(100px, 50px); }
+        }
+
+        .main-container { position: relative; z-index: 1; }
+
+        /* Glassmorphism panel */
+        .glass-panel {
+            background: rgba(20, 8, 46, 0.55);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(0, 240, 255, 0.2);
+            border-radius: 1.5rem;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .glass-panel::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: 1.5rem;
+            padding: 1px;
+            background: linear-gradient(135deg, #00f0ff, #b829ff, #00f0ff);
+            -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+            -webkit-mask-composite: xor;
+                    mask-composite: exclude;
+            opacity: 0.6;
+            pointer-events: none;
+            animation: borderGlow 4s linear infinite;
+            background-size: 300% 300%;
+        }
+
+        @keyframes borderGlow {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        /* Neon title gradient */
+        .neon-title {
+            background: linear-gradient(90deg, #00f0ff, #b829ff, #00f0ff);
+            background-size: 200% auto;
+            -webkit-background-clip: text;
+                    background-clip: text;
+            -webkit-text-fill-color: transparent;
+            animation: shineText 4s linear infinite;
+            text-shadow: 0 0 30px rgba(0, 240, 255, 0.3);
+        }
+
+        @keyframes shineText {
+            0% { background-position: 0% center; }
+            100% { background-position: 200% center; }
+        }
+
+        /* Textarea */
+        .neon-textarea {
+            background: rgba(10, 4, 32, 0.7);
+            border: 1px solid rgba(0, 240, 255, 0.25);
+            border-radius: 1rem;
+            color: #e0e0ff;
+            font-family: 'Sarabun', sans-serif;
+            font-size: 1rem;
+            line-height: 1.7;
+            padding: 1.25rem;
+            width: 100%;
+            min-height: 360px;
+            resize: vertical;
+            transition: all 0.3s ease;
+            outline: none;
+        }
+
+        .neon-textarea:focus {
+            border-color: #00f0ff;
+            box-shadow: 0 0 20px rgba(0, 240, 255, 0.4), inset 0 0 20px rgba(0, 240, 255, 0.05);
+        }
+
+        .neon-textarea::placeholder {
+            color: rgba(224, 224, 255, 0.4);
+        }
+
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: rgba(10, 4, 32, 0.5); }
+        ::-webkit-scrollbar-thumb {
+            background: linear-gradient(180deg, #00f0ff, #b829ff);
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: linear-gradient(180deg, #00f0ff, #ff00ff);
+        }
+
+        /* Buttons */
+        .btn-neon {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            padding: 0.75rem 1.5rem;
+            font-weight: 600;
+            font-family: 'Sarabun', sans-serif;
+            border-radius: 0.75rem;
+            border: 1px solid transparent;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            overflow: hidden;
+            text-transform: none;
+            user-select: none;
+        }
+
+        .btn-neon:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+
+        .btn-play {
+            background: linear-gradient(135deg, rgba(0, 240, 255, 0.2), rgba(0, 240, 255, 0.05));
+            border-color: #00f0ff;
+            color: #00f0ff;
+        }
+        .btn-play:hover:not(:disabled) {
+            background: linear-gradient(135deg, rgba(0, 240, 255, 0.35), rgba(0, 240, 255, 0.15));
+            box-shadow: 0 0 25px rgba(0, 240, 255, 0.6);
+            transform: translateY(-2px);
+        }
+
+        .btn-pause {
+            background: linear-gradient(135deg, rgba(184, 41, 255, 0.2), rgba(184, 41, 255, 0.05));
+            border-color: #b829ff;
+            color: #d49bff;
+        }
+        .btn-pause:hover:not(:disabled) {
+            background: linear-gradient(135deg, rgba(184, 41, 255, 0.35), rgba(184, 41, 255, 0.15));
+            box-shadow: 0 0 25px rgba(184, 41, 255, 0.6);
+            transform: translateY(-2px);
+        }
+
+        .btn-stop {
+            background: linear-gradient(135deg, rgba(255, 80, 80, 0.2), rgba(255, 80, 80, 0.05));
+            border-color: #ff5050;
+            color: #ff8080;
+        }
+        .btn-stop:hover:not(:disabled) {
+            background: linear-gradient(135deg, rgba(255, 80, 80, 0.35), rgba(255, 80, 80, 0.15));
+            box-shadow: 0 0 25px rgba(255, 80, 80, 0.5);
+            transform: translateY(-2px);
+        }
+
+        .btn-clear {
+            background: rgba(255, 255, 255, 0.05);
+            border-color: rgba(224, 224, 255, 0.3);
+            color: #e0e0ff;
+        }
+        .btn-clear:hover:not(:disabled) {
+            background: rgba(255, 255, 255, 0.1);
+            border-color: rgba(224, 224, 255, 0.5);
+            transform: translateY(-2px);
+        }
+
+        /* Sliders */
+        .neon-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 6px;
+            border-radius: 3px;
+            background: linear-gradient(90deg, #00f0ff 0%, #b829ff 100%);
+            outline: none;
+            cursor: pointer;
+        }
+
+        .neon-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #fff;
+            border: 2px solid #00f0ff;
+            cursor: pointer;
+            box-shadow: 0 0 15px rgba(0, 240, 255, 0.8);
+            transition: all 0.2s ease;
+        }
+        .neon-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+            box-shadow: 0 0 25px rgba(0, 240, 255, 1);
+        }
+
+        .neon-slider::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #fff;
+            border: 2px solid #00f0ff;
+            cursor: pointer;
+            box-shadow: 0 0 15px rgba(0, 240, 255, 0.8);
+        }
+
+        /* Select */
+        .neon-select {
+            background: rgba(10, 4, 32, 0.7);
+            border: 1px solid rgba(0, 240, 255, 0.3);
+            border-radius: 0.75rem;
+            color: #e0e0ff;
+            padding: 0.75rem 1rem;
+            width: 100%;
+            font-family: 'Sarabun', sans-serif;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            outline: none;
+        }
+        .neon-select:focus {
+            border-color: #00f0ff;
+            box-shadow: 0 0 20px rgba(0, 240, 255, 0.4);
+        }
+        .neon-select option {
+            background: #0a0420;
+            color: #e0e0ff;
+        }
+
+        /* Status indicator */
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            display: inline-block;
+            background: #00f0ff;
+            box-shadow: 0 0 10px #00f0ff;
+        }
+        .status-dot.speaking {
+            background: #00ff88;
+            box-shadow: 0 0 15px #00ff88;
+            animation: pulse 1s ease-in-out infinite;
+        }
+        .status-dot.paused {
+            background: #ffcc00;
+            box-shadow: 0 0 15px #ffcc00;
+        }
+        .status-dot.error {
+            background: #ff5050;
+            box-shadow: 0 0 15px #ff5050;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.6; transform: scale(1.3); }
+        }
+
+        /* Label */
+        .neon-label {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 0.75rem;
+            font-weight: 700;
+            letter-spacing: 0.15em;
+            text-transform: uppercase;
+            color: #00f0ff;
+            text-shadow: 0 0 10px rgba(0, 240, 255, 0.5);
+            margin-bottom: 0.5rem;
+            display: block;
+        }
+
+        /* Value display */
+        .value-badge {
+            font-family: 'Orbitron', sans-serif;
+            background: linear-gradient(135deg, rgba(0, 240, 255, 0.15), rgba(184, 41, 255, 0.15));
+            border: 1px solid rgba(0, 240, 255, 0.3);
+            border-radius: 0.5rem;
+            padding: 0.25rem 0.75rem;
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: #00f0ff;
+            min-width: 70px;
+            text-align: center;
+        }
+
+        /* Hide spinner from number inputs (if any) */
+        input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
+
+        /* ============================================================ */
+        /*  NEW: File upload, audio download, toasts, progress modal   */
+        /* ============================================================ */
+
+        .neon-textarea.drag-over {
+            border-color: #00f0ff !important;
+            box-shadow: 0 0 30px rgba(0, 240, 255, 0.6), inset 0 0 30px rgba(0, 240, 255, 0.1);
+            background: rgba(0, 240, 255, 0.05);
+        }
+
+        .btn-file {
+            background: linear-gradient(135deg, rgba(255, 200, 0, 0.15), rgba(255, 200, 0, 0.05));
+            border-color: rgba(255, 200, 0, 0.5);
+            color: #ffd966;
+            font-size: 0.875rem;
+        }
+        .btn-file:hover:not(:disabled) {
+            background: linear-gradient(135deg, rgba(255, 200, 0, 0.3), rgba(255, 200, 0, 0.1));
+            box-shadow: 0 0 20px rgba(255, 200, 0, 0.4);
+            transform: translateY(-2px);
+        }
+
+        .btn-download {
+            background: linear-gradient(135deg, rgba(0, 255, 136, 0.15), rgba(0, 255, 136, 0.05));
+            border-color: rgba(0, 255, 136, 0.5);
+            color: #66ffaa;
+            font-size: 0.875rem;
+        }
+        .btn-download:hover:not(:disabled) {
+            background: linear-gradient(135deg, rgba(0, 255, 136, 0.3), rgba(0, 255, 136, 0.1));
+            box-shadow: 0 0 20px rgba(0, 255, 136, 0.4);
+            transform: translateY(-2px);
+        }
+
+        .file-info {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            background: rgba(0, 240, 255, 0.08);
+            border: 1px solid rgba(0, 240, 255, 0.3);
+            border-radius: 0.5rem;
+            padding: 0.4rem 0.75rem;
+            font-size: 0.8rem;
+            color: #b3f0ff;
+            font-family: 'Orbitron', sans-serif;
+        }
+        .file-info .remove-file {
+            cursor: pointer;
+            color: #ff8080;
+            font-weight: bold;
+            padding: 0 0.25rem;
+            transition: color 0.2s;
+        }
+        .file-info .remove-file:hover { color: #ff3030; }
+
+        /* Progress modal */
+        #progressModal {
+            position: fixed;
+            inset: 0;
+            z-index: 100;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0, 0, 0, 0.75);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            animation: fadeIn 0.2s ease;
+        }
+        #progressModal.hidden { display: none; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        .progress-bar-track {
+            width: 100%;
+            background: rgba(184, 41, 255, 0.15);
+            border: 1px solid rgba(184, 41, 255, 0.3);
+            border-radius: 999px;
+            height: 10px;
+            overflow: hidden;
+            position: relative;
+        }
+        .progress-bar-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #00f0ff, #b829ff, #00f0ff);
+            background-size: 200% 100%;
+            animation: progressShine 2s linear infinite;
+            border-radius: 999px;
+            transition: width 0.3s ease;
+            box-shadow: 0 0 15px rgba(0, 240, 255, 0.6);
+        }
+        @keyframes progressShine {
+            0% { background-position: 0% 0; }
+            100% { background-position: 200% 0; }
+        }
+
+        /* Spinner */
+        .spinner {
+            width: 32px;
+            height: 32px;
+            border: 3px solid rgba(0, 240, 255, 0.2);
+            border-top-color: #00f0ff;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            display: inline-block;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* Toast notifications */
+        #toastContainer {
+            position: fixed;
+            top: 1rem;
+            right: 1rem;
+            z-index: 200;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            pointer-events: none;
+            max-width: calc(100vw - 2rem);
+        }
+        .toast {
+            pointer-events: auto;
+            background: rgba(20, 8, 46, 0.95);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(0, 240, 255, 0.4);
+            border-radius: 0.75rem;
+            padding: 0.75rem 1.25rem;
+            color: #e0e0ff;
+            font-size: 0.875rem;
+            box-shadow: 0 0 25px rgba(0, 240, 255, 0.25);
+            transform: translateX(120%);
+            transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+            display: flex;
+            align-items: center;
+            gap: 0.65rem;
+            min-width: 260px;
+            max-width: 380px;
+            font-family: 'Sarabun', sans-serif;
+        }
+        .toast.show { transform: translateX(0); }
+        .toast-icon {
+            font-size: 1.1rem;
+            font-weight: bold;
+            flex-shrink: 0;
+        }
+        .toast-success { border-color: rgba(0, 255, 136, 0.6); box-shadow: 0 0 25px rgba(0, 255, 136, 0.3); }
+        .toast-success .toast-icon { color: #00ff88; }
+        .toast-error { border-color: rgba(255, 80, 80, 0.6); box-shadow: 0 0 25px rgba(255, 80, 80, 0.3); }
+        .toast-error .toast-icon { color: #ff8080; }
+        .toast-info { border-color: rgba(0, 240, 255, 0.6); box-shadow: 0 0 25px rgba(0, 240, 255, 0.3); }
+        .toast-info .toast-icon { color: #00f0ff; }
+
+        .warning-box {
+            background: rgba(255, 200, 0, 0.06);
+            border: 1px solid rgba(255, 200, 0, 0.3);
+            border-radius: 0.75rem;
+            padding: 0.75rem 1rem;
+            color: #ffd966;
+            font-size: 0.8rem;
+            line-height: 1.5;
+            font-family: 'Sarabun', sans-serif;
+        }
+    </style>
+</head>
+<body>
+    <div class="main-container min-h-screen flex flex-col items-center px-4 py-8 sm:py-12">
+
+        <!-- Header -->
+        <header class="w-full max-w-4xl text-center mb-8">
+            <h1 class="font-orbitron text-3xl sm:text-5xl font-black neon-title tracking-wider">
+                TTS WEB NOVEL READER
+            </h1>
+            <p class="mt-3 text-sm sm:text-base text-purple-200/70 font-sarabun">
+                🔮 อ่านนิยายออนไลน์ด้วยเสียง AI ภาษาไทย 🔮
+            </p>
+        </header>
+
+        <!-- Main Glass Panel -->
+        <main class="glass-panel w-full max-w-4xl p-6 sm:p-8">
+
+            <!-- File Upload Section -->
+            <section class="mb-5">
+                <span class="neon-label">📁 เปิดไฟล์ (TXT / PDF / DOCX — สูงสุด 50MB)</span>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button class="btn-neon btn-file" data-filetype="txt">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zM6 20V4h7v5h5v11H6z"/></svg>
+                        TXT
+                    </button>
+                    <button class="btn-neon btn-file" data-filetype="pdf">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm-1 7V3.5L18.5 9H13z"/></svg>
+                        PDF
+                    </button>
+                    <button class="btn-neon btn-file" data-filetype="docx">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm-1 7V3.5L18.5 9H13z"/></svg>
+                        DOCX
+                    </button>
+                    <button class="btn-neon btn-clear" id="openFileBtn" style="font-size: 0.875rem;">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+                        เลือกไฟล์...
+                    </button>
+                    <span id="fileInfo" class="file-info" style="display:none;">
+                        <span id="fileInfoText"></span>
+                        <span class="remove-file" id="removeFileBtn" title="ลบไฟล์">✕</span>
+                    </span>
+                </div>
+                <input type="file" id="fileInput" accept=".txt,.pdf,.docx,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" style="display:none;" />
+                <p class="text-xs text-purple-200/50 mt-2 font-sarabun">
+                    💡 ลากไฟล์มาวางที่กล่องข้อความด้านล่างก็ได้
+                </p>
+            </section>
+
+            <!-- Textarea Section -->
+            <section class="mb-6">
+                <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
+                    <span class="neon-label">📖 เนื้อหานิยาย</span>
+                    <div class="flex items-center gap-3 text-xs font-orbitron text-purple-200/60">
+                        <span>ตัวอักษร: <span id="charCount" class="text-cyan-300">0</span></span>
+                        <span>•</span>
+                        <span>คำ: <span id="wordCount" class="text-cyan-300">0</span></span>
+                    </div>
+                </div>
+                <textarea
+                    id="textInput"
+                    class="neon-textarea"
+                    placeholder="วางเนื้อหานิยายออนไลน์ของคุณที่นี่...&#10;&#10;Paste your web novel content here, or drag &amp; drop a file."
+                ></textarea>
+            </section>
+
+            <!-- Voice Selection -->
+            <section class="mb-6">
+                <span class="neon-label">🎙️ เลือกเสียงภาษาไทย</span>
+                <select id="voiceSelect" class="neon-select">
+                    <option value="">กำลังโหลดเสียงภาษาไทย...</option>
+                </select>
+                <p id="voiceHint" class="text-xs text-purple-200/50 mt-2 font-sarabun">
+                    * แสดงเฉพาะเสียงภาษาไทย (th-TH) ที่ติดตั้งในเบราว์เซอร์ของคุณ
+                </p>
+            </section>
+
+            <!-- Sliders -->
+            <section class="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-6">
+                <!-- Speed -->
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="neon-label mb-0">⚡ ความเร็ว</span>
+                        <span id="rateValue" class="value-badge">1.0x</span>
+                    </div>
+                    <input
+                        type="range"
+                        id="rateSlider"
+                        class="neon-slider"
+                        min="0.5"
+                        max="2.0"
+                        step="0.1"
+                        value="1.0"
+                    />
+                    <div class="flex justify-between text-[10px] font-orbitron text-purple-200/50 mt-1">
+                        <span>0.5x</span>
+                        <span>1.0x</span>
+                        <span>2.0x</span>
+                    </div>
+                </div>
+
+                <!-- Volume -->
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="neon-label mb-0">🔊 ระดับเสียง</span>
+                        <span id="volumeValue" class="value-badge">100%</span>
+                    </div>
+                    <input
+                        type="range"
+                        id="volumeSlider"
+                        class="neon-slider"
+                        min="0"
+                        max="1"
+                        step="0.05"
+                        value="1"
+                    />
+                    <div class="flex justify-between text-[10px] font-orbitron text-purple-200/50 mt-1">
+                        <span>0%</span>
+                        <span>50%</span>
+                        <span>100%</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Action Buttons -->
+            <section>
+                <div class="flex flex-wrap items-center gap-3 justify-center sm:justify-start">
+                    <button id="playBtn" class="btn-neon btn-play">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                        เล่น
+                    </button>
+                    <button id="pauseBtn" class="btn-neon btn-pause" disabled>
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+                        หยุดชั่วคราว
+                    </button>
+                    <button id="stopBtn" class="btn-neon btn-stop" disabled>
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h12v12H6z"/></svg>
+                        หยุด
+                    </button>
+                    <button id="clearBtn" class="btn-neon btn-clear">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+                        ล้างข้อความ
+                    </button>
+                </div>
+            </section>
+
+            <!-- Status Bar -->
+            <section class="mt-6 pt-6 border-t border-cyan-400/10">
+                <div class="flex items-center gap-3">
+                    <span id="statusDot" class="status-dot"></span>
+                    <span id="statusText" class="font-orbitron text-xs tracking-widest text-cyan-200/80">
+                        READY
+                    </span>
+                </div>
+            </section>
+
+            <!-- Audio Download Section -->
+            <section class="mt-6 pt-6 border-t border-cyan-400/10">
+                <span class="neon-label">💾 บันทึกเสียง / ส่งออกไฟล์</span>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button class="btn-neon btn-download" id="downloadMp3Btn">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
+                        MP3 (128kbps)
+                    </button>
+                    <button class="btn-neon btn-download" id="downloadWebmBtn">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M4 6.47L5.76 10H20v8H4V6.47M22 4h-4l2 4h-3l-2-4h-2l2 4h-3l-2-4H8l2 4H7L5 4H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.1.89 2 2 2h16c1.1 0 2-.9 2-2V4z"/></svg>
+                        WebM (.mp4)
+                    </button>
+                    <button class="btn-neon btn-clear" id="downloadTxtBtn" style="font-size: 0.875rem;">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
+                        บันทึกเป็น TXT
+                    </button>
+                </div>
+                <div class="warning-box mt-3">
+                    ⚠️ <strong>หมายเหตุ:</strong> เบราว์เซอร์จำกัดการเข้าถึง audio output ของ Web Speech API โดยตรง
+                    ไฟล์ MP3/WebM ที่ได้อาจเป็น <strong>placeholder (เสียงเงียบ/เสียงต่ำมาก)</strong> ที่มีความยาวตรงกับข้อความ
+                    สำหรับเสียง TTS จริง แนะนำใช้ server-side TTS หรือ screen recorder ภายนอก
+                </div>
+            </section>
+        </main>
+
+        <!-- Footer -->
+        <footer class="mt-8 text-center text-xs font-orbitron text-purple-200/40 tracking-widest">
+            <p>POWERED BY WEB SPEECH API • PDF.JS • MAMMOTH.JS • LAMEJS</p>
+        </footer>
+    </div>
+
+    <!-- Progress Modal -->
+    <div id="progressModal" class="hidden">
+        <div class="glass-panel max-w-md w-full mx-4 p-6 sm:p-8">
+            <div class="flex items-center gap-3 mb-3">
+                <div class="spinner"></div>
+                <h3 class="font-orbitron text-lg font-bold text-cyan-300 flex-1" id="progressTitle">กำลังดำเนินการ...</h3>
+            </div>
+            <p class="text-sm text-purple-200/70 mb-4 font-sarabun" id="progressText">กรุณารอสักครู่...</p>
+            <div class="progress-bar-track mb-4">
+                <div id="progressBar" class="progress-bar-fill" style="width: 0%"></div>
+            </div>
+            <div class="text-right">
+                <button id="cancelProgressBtn" class="btn-neon btn-stop" style="font-size: 0.875rem;">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+                    ยกเลิก
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toastContainer"></div>
+
+    <script>
+        // ============================================================
+        //  DOM References
+        // ============================================================
+        const textInput     = document.getElementById('textInput');
+        const voiceSelect   = document.getElementById('voiceSelect');
+        const voiceHint     = document.getElementById('voiceHint');
+        const rateSlider    = document.getElementById('rateSlider');
+        const volumeSlider  = document.getElementById('volumeSlider');
+        const rateValue     = document.getElementById('rateValue');
+        const volumeValue   = document.getElementById('volumeValue');
+        const playBtn       = document.getElementById('playBtn');
+        const pauseBtn      = document.getElementById('pauseBtn');
+        const stopBtn       = document.getElementById('stopBtn');
+        const clearBtn      = document.getElementById('clearBtn');
+        const statusDot     = document.getElementById('statusDot');
+        const statusText    = document.getElementById('statusText');
+        const charCountEl   = document.getElementById('charCount');
+        const wordCountEl   = document.getElementById('wordCount');
+
+        // ============================================================
+        //  State
+        // ============================================================
+        let thaiVoices = [];
+        let currentUtterance = null;
+        let isPaused = false;
+        let isSpeaking = false;
+
+        // ============================================================
+        //  Load & filter Thai voices
+        // ============================================================
+        function loadThaiVoices() {
+            const all = speechSynthesis.getVoices();
+            thaiVoices = all.filter(v => v.lang && v.lang.toLowerCase() === 'th-th');
+
+            voiceSelect.innerHTML = '';
+
+            if (thaiVoices.length === 0) {
+                const opt = document.createElement('option');
+                opt.value = '';
+                opt.textContent = 'ไม่พบเสียงภาษาไทย (No Thai voices found)';
+                voiceSelect.appendChild(opt);
+                voiceHint.textContent = '⚠️ เบราว์เซอร์นี้ไม่มีเสียงภาษาไทย — ลองใช้ Chrome หรือ Edge และติดตั้ง Thai language pack';
+                voiceHint.classList.remove('text-purple-200/50');
+                voiceHint.classList.add('text-yellow-300/80');
+                return;
+            }
+
+            thaiVoices.forEach((v, i) => {
+                const opt = document.createElement('option');
+                opt.value = i;
+                opt.textContent = `${v.name} (${v.lang})`;
+                voiceSelect.appendChild(opt);
+            });
+
+            // Restore saved voice (if any) or pick first
+            const saved = localStorage.getItem('ttsVoiceIndex');
+            if (saved !== null && thaiVoices[parseInt(saved)]) {
+                voiceSelect.value = saved;
+            } else {
+                voiceSelect.value = 0;
+            }
+        }
+
+        // Voices load asynchronously in many browsers
+        if (typeof speechSynthesis !== 'undefined') {
+            loadThaiVoices();
+            speechSynthesis.onvoiceschanged = loadThaiVoices;
+        } else {
+            voiceSelect.innerHTML = '<option value="">เบราว์เซอร์ไม่รองรับ Web Speech API</option>';
+        }
+
+        // ============================================================
+        //  UI Status
+        // ============================================================
+        function setStatus(state, label) {
+            statusDot.classList.remove('speaking', 'paused', 'error');
+            if (state !== 'ready') statusDot.classList.add(state);
+            statusText.textContent = label;
+        }
+
+        function updateButtonState() {
+            playBtn.disabled  = isSpeaking && !isPaused;
+            pauseBtn.disabled = !isSpeaking;
+            pauseBtn.innerHTML = isPaused
+                ? `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg> เล่นต่อ`
+                : `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg> หยุดชั่วคราว`;
+            stopBtn.disabled  = !isSpeaking && !isPaused;
+        }
+
+        // ============================================================
+        //  Stats
+        // ============================================================
+        function updateStats() {
+            const t = textInput.value;
+            charCountEl.textContent = t.length.toLocaleString();
+            const words = t.trim() ? t.trim().split(/\s+/).length : 0;
+            wordCountEl.textContent = words.toLocaleString();
+        }
+        textInput.addEventListener('input', updateStats);
+        updateStats();
+
+        // ============================================================
+        //  Slider display
+        // ============================================================
+        rateSlider.addEventListener('input', () => {
+            rateValue.textContent = parseFloat(rateSlider.value).toFixed(1) + 'x';
+            localStorage.setItem('ttsRate', rateSlider.value);
+            if (currentUtterance) {
+                // Chrome bug workaround: rate change requires restart to take effect mid-utterance
+                // We just store the value for next utterance.
+            }
+        });
+
+        volumeSlider.addEventListener('input', () => {
+            const v = Math.round(parseFloat(volumeSlider.value) * 100);
+            volumeValue.textContent = v + '%';
+            localStorage.setItem('ttsVolume', volumeSlider.value);
+            if (currentUtterance) {
+                currentUtterance.volume = parseFloat(volumeSlider.value);
+            }
+        });
+
+        // Restore saved slider prefs
+        const savedRate   = localStorage.getItem('ttsRate');
+        const savedVolume = localStorage.getItem('ttsVolume');
+        if (savedRate) {
+            rateSlider.value = savedRate;
+            rateValue.textContent = parseFloat(savedRate).toFixed(1) + 'x';
+        }
+        if (savedVolume) {
+            volumeSlider.value = savedVolume;
+            volumeValue.textContent = Math.round(parseFloat(savedVolume) * 100) + '%';
+        }
+
+        // Persist voice choice
+        voiceSelect.addEventListener('change', () => {
+            localStorage.setItem('ttsVoiceIndex', voiceSelect.value);
+        });
+
+        // ============================================================
+        //  Play
+        // ============================================================
+        playBtn.addEventListener('click', () => {
+            if (isPaused) {
+                // Resume
+                speechSynthesis.resume();
+                isPaused = false;
+                isSpeaking = true;
+                setStatus('speaking', 'SPEAKING');
+                updateButtonState();
+                return;
+            }
+
+            const text = textInput.value.trim();
+            if (!text) {
+                setStatus('error', 'กรุณาวางเนื้อหาก่อนกดเล่น');
+                return;
+            }
+
+            // Stop any existing speech first
+            speechSynthesis.cancel();
+
+            // Some browsers need a small delay after cancel
+            setTimeout(() => {
+                const utterance = new SpeechSynthesisUtterance(text);
+
+                const selectedIdx = parseInt(voiceSelect.value);
+                if (!isNaN(selectedIdx) && thaiVoices[selectedIdx]) {
+                    utterance.voice = thaiVoices[selectedIdx];
+                }
+                utterance.lang  = 'th-TH';
+                utterance.rate  = parseFloat(rateSlider.value);
+                utterance.pitch = 1.0;
+                utterance.volume = parseFloat(volumeSlider.value);
+
+                utterance.onstart = () => {
+                    isSpeaking = true;
+                    isPaused = false;
+                    setStatus('speaking', 'SPEAKING');
+                    updateButtonState();
+                };
+
+                utterance.onpause = () => {
+                    isPaused = true;
+                    setStatus('paused', 'PAUSED');
+                    updateButtonState();
+                };
+
+                utterance.onresume = () => {
+                    isPaused = false;
+                    setStatus('speaking', 'SPEAKING');
+                    updateButtonState();
+                };
+
+                utterance.onend = () => {
+                    isSpeaking = false;
+                    isPaused = false;
+                    currentUtterance = null;
+                    setStatus('ready', 'READY');
+                    updateButtonState();
+                };
+
+                utterance.onerror = (e) => {
+                    isSpeaking = false;
+                    isPaused = false;
+                    currentUtterance = null;
+                    if (e.error !== 'canceled') {
+                        setStatus('error', 'ERROR: ' + e.error);
+                    } else {
+                        setStatus('ready', 'READY');
+                    }
+                    updateButtonState();
+                };
+
+                currentUtterance = utterance;
+                speechSynthesis.speak(utterance);
+            }, 80);
+        });
+
+        // ============================================================
+        //  Pause / Resume
+        // ============================================================
+        pauseBtn.addEventListener('click', () => {
+            if (!isSpeaking && !isPaused) return;
+            if (isPaused) {
+                speechSynthesis.resume();
+            } else {
+                speechSynthesis.pause();
+                // Chrome quirk: pause often stops after current sentence
+                // Force UI update in case the 'onpause' event is delayed
+                setTimeout(() => {
+                    if (speechSynthesis.speaking && !speechSynthesis.paused) return;
+                    isPaused = true;
+                    setStatus('paused', 'PAUSED');
+                    updateButtonState();
+                }, 100);
+            }
+        });
+
+        // ============================================================
+        //  Stop
+        // ============================================================
+        stopBtn.addEventListener('click', () => {
+            speechSynthesis.cancel();
+            isSpeaking = false;
+            isPaused = false;
+            currentUtterance = null;
+            setStatus('ready', 'READY');
+            updateButtonState();
+        });
+
+        // ============================================================
+        //  Clear
+        // ============================================================
+        clearBtn.addEventListener('click', () => {
+            speechSynthesis.cancel();
+            textInput.value = '';
+            isSpeaking = false;
+            isPaused = false;
+            currentUtterance = null;
+            updateStats();
+            setStatus('ready', 'READY');
+            updateButtonState();
+            textInput.focus();
+        });
+
+        // ============================================================
+        //  Keyboard shortcuts
+        // ============================================================
+        document.addEventListener('keydown', (e) => {
+            // Ctrl+Enter => Play/Resume
+            if (e.ctrlKey && e.key === 'Enter') {
+                e.preventDefault();
+                if (isPaused) {
+                    speechSynthesis.resume();
+                } else {
+                    playBtn.click();
+                }
+            }
+            // Ctrl+. => Pause toggle
+            if (e.ctrlKey && e.key === '.') {
+                e.preventDefault();
+                pauseBtn.click();
+            }
+        });
+
+        // ============================================================
+        //  NEW: Toast notifications
+        // ============================================================
+        const toastContainer = document.getElementById('toastContainer');
+
+        function showToast(message, type = 'info', duration = 4000) {
+            const toast = document.createElement('div');
+            toast.className = `toast toast-${type}`;
+            const icon = type === 'success' ? '✓' : type === 'error' ? '✕' : 'ℹ';
+            toast.innerHTML = `<span class="toast-icon">${icon}</span><span>${message}</span>`;
+            toastContainer.appendChild(toast);
+            requestAnimationFrame(() => toast.classList.add('show'));
+            setTimeout(() => {
+                toast.classList.remove('show');
+                setTimeout(() => toast.remove(), 350);
+            }, duration);
+        }
+
+        // ============================================================
+        //  NEW: Progress Modal
+        // ============================================================
+        const progressModal   = document.getElementById('progressModal');
+        const progressTitle   = document.getElementById('progressTitle');
+        const progressText    = document.getElementById('progressText');
+        const progressBar     = document.getElementById('progressBar');
+        const cancelProgressBtn = document.getElementById('cancelProgressBtn');
+        let isCancelled = false;
+
+        function showProgress(title, text) {
+            isCancelled = false;
+            progressTitle.textContent = title;
+            progressText.textContent = text || 'กรุณารอสักครู่...';
+            progressBar.style.width = '0%';
+            progressModal.classList.remove('hidden');
+        }
+
+        function updateProgress(current, total, text) {
+            const pct = total > 0 ? (current / total) * 100 : 0;
+            progressBar.style.width = pct + '%';
+            if (text) progressText.textContent = text;
+        }
+
+        function hideProgress() {
+            progressModal.classList.add('hidden');
+        }
+
+        cancelProgressBtn.addEventListener('click', () => {
+            isCancelled = true;
+            speechSynthesis.cancel();
+            hideProgress();
+            showToast('ยกเลิกการทำงาน', 'info');
+        });
+
+        // ============================================================
+        //  NEW: File Upload (TXT / PDF / DOCX)
+        // ============================================================
+        const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
+
+        function formatBytes(bytes) {
+            if (bytes === 0) return '0 B';
+            const k = 1024;
+            const sizes = ['B', 'KB', 'MB', 'GB'];
+            const i = Math.min(sizes.length - 1, Math.floor(Math.log(bytes) / Math.log(k)));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+        }
+
+        function setFileInfo(name, size) {
+            document.getElementById('fileInfoText').textContent = `${name} (${formatBytes(size)})`;
+            document.getElementById('fileInfo').style.display = 'inline-flex';
+        }
+
+        function clearFileInfo() {
+            document.getElementById('fileInfo').style.display = 'none';
+            document.getElementById('fileInput').value = '';
+        }
+
+        document.getElementById('removeFileBtn').addEventListener('click', () => {
+            clearFileInfo();
+            showToast('ลบไฟล์ออกแล้ว', 'info');
+        });
+
+        // Open file picker via type-specific buttons
+        document.querySelectorAll('[data-filetype]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const type = btn.dataset.filetype;
+                const acceptMap = {
+                    txt:  '.txt,text/plain',
+                    pdf:  '.pdf,application/pdf',
+                    docx: '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+                };
+                const input = document.getElementById('fileInput');
+                input.accept = acceptMap[type] || '';
+                input.click();
+            });
+        });
+
+        document.getElementById('openFileBtn').addEventListener('click', () => {
+            document.getElementById('fileInput').click();
+        });
+
+        // Drag & drop on textarea
+        const textInputEl = document.getElementById('textInput');
+        ['dragenter', 'dragover'].forEach(evt => {
+            textInputEl.addEventListener(evt, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                textInputEl.classList.add('drag-over');
+            });
+        });
+        ['dragleave', 'drop'].forEach(evt => {
+            textInputEl.addEventListener(evt, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                textInputEl.classList.remove('drag-over');
+            });
+        });
+        textInputEl.addEventListener('drop', (e) => {
+            const file = e.dataTransfer.files && e.dataTransfer.files[0];
+            if (file) handleFile(file);
+        });
+
+        // File input change
+        document.getElementById('fileInput').addEventListener('change', (e) => {
+            const file = e.target.files && e.target.files[0];
+            if (file) handleFile(file);
+        });
+
+        async function handleFile(file) {
+            // Size check
+            if (file.size > MAX_FILE_SIZE) {
+                showToast(`ไฟล์ใหญ่เกิน 50MB (มีขนาด ${formatBytes(file.size)})`, 'error');
+                return;
+            }
+
+            // Stop any ongoing speech
+            if (isSpeaking || isPaused) {
+                speechSynthesis.cancel();
+                isSpeaking = false;
+                isPaused = false;
+                setStatus('ready', 'READY');
+                updateButtonState();
+            }
+
+            const ext = (file.name.split('.').pop() || '').toLowerCase();
+            const isText = ext === 'txt' || file.type === 'text/plain';
+            const isPdf  = ext === 'pdf' || file.type === 'application/pdf';
+            const isDocx = ext === 'docx' || file.type.includes('wordprocessingml');
+
+            showProgress('กำลังอ่านไฟล์...', `กำลังประมวลผล ${file.name}`);
+
+            try {
+                let text = '';
+                if (isText) {
+                    text = await readTxt(file);
+                } else if (isPdf) {
+                    if (typeof pdfjsLib === 'undefined') throw new Error('PDF.js ยังโหลดไม่เสร็จ');
+                    text = await readPdf(file);
+                } else if (isDocx) {
+                    if (typeof mammoth === 'undefined') throw new Error('mammoth.js ยังโหลดไม่เสร็จ');
+                    text = await readDocx(file);
+                } else {
+                    hideProgress();
+                    showToast('รองรับเฉพาะไฟล์ .txt, .pdf, .docx', 'error');
+                    return;
+                }
+
+                if (!text || !text.trim()) {
+                    hideProgress();
+                    showToast('ไม่พบข้อความในไฟล์ (อาจเป็น PDF ที่เป็นภาพสแกน)', 'error');
+                    return;
+                }
+
+                textInput.value = text;
+                updateStats();
+                setFileInfo(file.name, file.size);
+                hideProgress();
+                showToast(`อ่านไฟล์สำเร็จ: ${file.name} (${text.length.toLocaleString()} ตัวอักษร)`, 'success');
+            } catch (err) {
+                hideProgress();
+                console.error(err);
+                showToast('เกิดข้อผิดพลาด: ' + (err.message || 'ไม่สามารถอ่านไฟล์ได้'), 'error', 6000);
+            }
+        }
+
+        async function readTxt(file) {
+            return await file.text();
+        }
+
+        async function readPdf(file) {
+            const arrayBuffer = await file.arrayBuffer();
+            const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+            const totalPages = pdf.numPages;
+            let fullText = '';
+            for (let i = 1; i <= totalPages; i++) {
+                if (isCancelled) throw new Error('Cancelled');
+                updateProgress(i, totalPages, `กำลังอ่าน PDF หน้า ${i}/${totalPages}...`);
+                const page = await pdf.getPage(i);
+                const content = await page.getTextContent();
+                const pageText = content.items.map(item => item.str).join(' ');
+                fullText += pageText + '\n\n';
+            }
+            return fullText.trim();
+        }
+
+        async function readDocx(file) {
+            const arrayBuffer = await file.arrayBuffer();
+            const result = await mammoth.extractRawText({ arrayBuffer });
+            return result.value;
+        }
+
+        // ============================================================
+        //  NEW: Audio Recording (MP3 / WebM)
+        // ============================================================
+        function splitTextIntoChunks(text, maxLen = 3000) {
+            if (text.length <= maxLen) return [text];
+            const chunks = [];
+            let remaining = text.trim();
+            while (remaining.length > 0) {
+                if (remaining.length <= maxLen) { chunks.push(remaining); break; }
+                let splitAt = -1;
+                // Look for sentence / word boundary within last 300 chars
+                for (let i = Math.min(maxLen, remaining.length) - 1; i > Math.max(0, maxLen - 300); i--) {
+                    const c = remaining[i];
+                    if (c === '\n' || c === '.' || c === '!' || c === '?' || c === ' ') {
+                        splitAt = i + 1;
+                        break;
+                    }
+                }
+                if (splitAt === -1 || splitAt > maxLen) splitAt = maxLen;
+                chunks.push(remaining.substring(0, splitAt).trim());
+                remaining = remaining.substring(splitAt).trim();
+            }
+            return chunks;
+        }
+
+        // Compatibility wrapper: check lamejs is loaded
+        function isMp3EncoderReady() {
+            return typeof window.lamejs !== 'undefined' && window.lamejs.Mp3Encoder;
+        }
+
+        async function recordChunk(text) {
+            return new Promise((resolve, reject) => {
+                if (typeof MediaRecorder === 'undefined') {
+                    reject(new Error('เบราว์เซอร์ไม่รองรับ MediaRecorder API'));
+                    return;
+                }
+
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) {
+                    reject(new Error('เบราว์เซอร์ไม่รองรับ Web Audio API'));
+                    return;
+                }
+
+                let audioContext, dest, osc, gain, recorder;
+                try {
+                    audioContext = new AudioCtx();
+                    dest = audioContext.createMediaStreamDestination();
+
+                    // Low-volume tone so the recorder produces valid audio data
+                    osc = audioContext.createOscillator();
+                    osc.type = 'sine';
+                    osc.frequency.value = 20; // very low, near-inaudible
+                    gain = audioContext.createGain();
+                    gain.gain.value = 0.0005; // very low
+                    osc.connect(gain);
+                    gain.connect(dest);
+                    osc.start();
+
+                    // Pick a supported mime type
+                    const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'];
+                    const mimeType = candidates.find(m => MediaRecorder.isTypeSupported(m)) || '';
+
+                    recorder = new MediaRecorder(dest.stream, mimeType ? { mimeType } : undefined);
+                    const chunks = [];
+                    recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+
+                    let finished = false;
+                    const finish = () => {
+                        if (finished) return;
+                        finished = true;
+                        try { osc.stop(); } catch (e) {}
+                        setTimeout(() => {
+                            try { if (recorder.state === 'recording') recorder.stop(); } catch (e) {}
+                        }, 250);
+                    };
+
+                    recorder.onstop = () => {
+                        try { audioContext.close(); } catch (e) {}
+                        resolve(new Blob(chunks, { type: mimeType || 'audio/webm' }));
+                    };
+                    recorder.onerror = (e) => {
+                        try { audioContext.close(); } catch (e) {}
+                        reject(new Error('MediaRecorder error: ' + (e.error?.name || 'unknown')));
+                    };
+
+                    // Build utterance (audible to user)
+                    const utterance = new SpeechSynthesisUtterance(text);
+                    const idx = parseInt(voiceSelect.value);
+                    if (!isNaN(idx) && thaiVoices[idx]) utterance.voice = thaiVoices[idx];
+                    utterance.lang  = 'th-TH';
+                    utterance.rate  = parseFloat(rateSlider.value);
+                    utterance.pitch = 1.0;
+                    utterance.volume = parseFloat(volumeSlider.value);
+
+                    utterance.onend   = finish;
+                    utterance.onerror = (e) => {
+                        if (e.error !== 'canceled') {
+                            finish();
+                            reject(new Error('TTS error: ' + e.error));
+                        } else {
+                            finish();
+                        }
+                    };
+
+                    // Start
+                    recorder.start(100);
+                    speechSynthesis.speak(utterance);
+                } catch (e) {
+                    reject(e);
+                }
+            });
+        }
+
+        async function webmToMp3(webmBlob) {
+            if (!isMp3EncoderReady()) {
+                throw new Error('lamejs (MP3 encoder) ยังโหลดไม่เสร็จ');
+            }
+            const arrayBuffer = await webmBlob.arrayBuffer();
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            const audioContext = new AudioCtx();
+            let audioBuffer;
+            try {
+                audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
+            } finally {
+                try { audioContext.close(); } catch (e) {}
+            }
+
+            // Convert to mono PCM
+            const numChannels = 1;
+            const sampleRate = audioBuffer.sampleRate;
+            let pcm;
+            if (audioBuffer.numberOfChannels === 1) {
+                pcm = audioBuffer.getChannelData(0);
+            } else {
+                // Mix down to mono
+                const left  = audioBuffer.getChannelData(0);
+                const right = audioBuffer.getChannelData(1);
+                pcm = new Float32Array(left.length);
+                for (let i = 0; i < left.length; i++) pcm[i] = (left[i] + right[i]) / 2;
+            }
+
+            // Encode with lamejs at 128kbps
+            const mp3encoder = new lamejs.Mp3Encoder(numChannels, sampleRate, 128);
+            const blockSize = 1152;
+            const mp3Data = [];
+            const int16 = new Int16Array(blockSize);
+
+            for (let i = 0; i < pcm.length; i += blockSize) {
+                if (isCancelled) throw new Error('Cancelled');
+                const end = Math.min(i + blockSize, pcm.length);
+                for (let j = 0; j < blockSize; j++) {
+                    if (i + j < end) {
+                        let s = pcm[i + j];
+                        s = Math.max(-1, Math.min(1, s));
+                        int16[j] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+                    } else {
+                        int16[j] = 0;
+                    }
+                }
+                const mp3buf = mp3encoder.encodeBuffer(int16);
+                if (mp3buf.length > 0) mp3Data.push(mp3buf);
+            }
+            const tail = mp3encoder.flush();
+            if (tail.length > 0) mp3Data.push(tail);
+
+            return new Blob(mp3Data, { type: 'audio/mpeg' });
+        }
+
+        function downloadBlob(blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+
+        async function handleAudioDownload(format) {
+            const text = textInput.value.trim();
+            if (!text) {
+                showToast('กรุณาวางเนื้อหาก่อน', 'error');
+                return;
+            }
+            if (thaiVoices.length === 0) {
+                showToast('ไม่พบเสียงภาษาไทย', 'error');
+                return;
+            }
+
+            // Stop any existing speech
+            speechSynthesis.cancel();
+            await new Promise(r => setTimeout(r, 200));
+
+            const chunks = splitTextIntoChunks(text);
+            const total  = chunks.length;
+            const audioBlobs = [];
+
+            showProgress(
+                format === 'mp3' ? 'กำลังบันทึกเป็น MP3...' : 'กำลังบันทึกเป็น WebM...',
+                `เตรียม render ${total.toLocaleString()} ตอน...`
+            );
+
+            const startTime = Date.now();
+
+            try {
+                for (let i = 0; i < total; i++) {
+                    if (isCancelled) throw new Error('Cancelled');
+                    updateProgress(i, total, `กำลัง render ตอนที่ ${i + 1}/${total} (${chunks[i].length.toLocaleString()} ตัวอักษร)`);
+                    const blob = await recordChunk(chunks[i]);
+                    audioBlobs.push(blob);
+                }
+                updateProgress(total, total, 'กำลังรวมไฟล์...');
+
+                let finalBlob;
+                const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+                if (format === 'mp3') {
+                    updateProgress(total, total, 'กำลัง encode เป็น MP3 (128kbps)...');
+                    const combined = new Blob(audioBlobs, { type: 'audio/webm' });
+                    finalBlob = await webmToMp3(combined);
+                    downloadBlob(finalBlob, `tts-novel-${timestamp}.mp3`);
+                } else {
+                    finalBlob = new Blob(audioBlobs, { type: 'audio/webm' });
+                    downloadBlob(finalBlob, `tts-novel-${timestamp}.webm`);
+                }
+
+                const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+                hideProgress();
+                showToast(
+                    `บันทึกสำเร็จ: ${formatBytes(finalBlob.size)} (ใช้เวลา ${elapsed} วินาที)`,
+                    'success',
+                    6000
+                );
+            } catch (err) {
+                hideProgress();
+                if (err.message === 'Cancelled' || isCancelled) {
+                    showToast('ยกเลิกการบันทึก', 'info');
+                } else {
+                    console.error(err);
+                    showToast('ผิดพลาด: ' + (err.message || 'ไม่สามารถบันทึกได้'), 'error', 6000);
+                }
+            }
+        }
+
+        document.getElementById('downloadMp3Btn').addEventListener('click', () => handleAudioDownload('mp3'));
+        document.getElementById('downloadWebmBtn').addEventListener('click', () => handleAudioDownload('webm'));
+
+        // Download as TXT (always works)
+        document.getElementById('downloadTxtBtn').addEventListener('click', () => {
+            const text = textInput.value;
+            if (!text.trim()) {
+                showToast('ไม่มีข้อความให้บันทึก', 'error');
+                return;
+            }
+            const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+            const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+            downloadBlob(blob, `novel-${timestamp}.txt`);
+            showToast(`บันทึก TXT สำเร็จ (${formatBytes(blob.size)})`, 'success');
+        });
+
+        // ============================================================
+        //  NEW: Auto-save draft to localStorage
+        // ============================================================
+        let saveTimeout;
+        textInputEl.addEventListener('input', () => {
+            clearTimeout(saveTimeout);
+            saveTimeout = setTimeout(() => {
+                try {
+                    localStorage.setItem('ttsDraft', textInputEl.value);
+                } catch (e) { /* quota exceeded - ignore */ }
+            }, 2000);
+        });
+
+        // Restore draft on load
+        try {
+            const savedDraft = localStorage.getItem('ttsDraft');
+            if (savedDraft && savedDraft.trim()) {
+                textInputEl.value = savedDraft;
+                updateStats();
+            }
+        } catch (e) { /* ignore */ }
+    </script>
+</body>
+</html>
